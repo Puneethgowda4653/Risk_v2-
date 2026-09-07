@@ -2412,12 +2412,8 @@ function App() {
     const strongest = rm.strongest as typeof domains[number];
     const weakest = rm.weakest as typeof domains[number];
 
-    /* heat map – pick 8 domains spread across score range for color variety */
-    const heatMapDomains = (() => {
-      if (domains.length <= 8) return domains;
-      const step = domains.length / 8;
-      return Array.from({ length: 8 }, (_, i) => domains[Math.min(Math.floor(i * step), domains.length - 1)]);
-    })();
+    /* heat map – dense 5-col grid (matches the mockup's cell grid) */
+    const heatMapDomains = domains.slice(0, 15);
 
     /* top priority risks from flags */
     const priorityRisks = result.flags.slice(0, 3);
@@ -2592,20 +2588,27 @@ function App() {
                       const polygon = (frac: number) => Array.from({ length: n }, (_, i) => pt(i, frac)).map(p => `${p.x},${p.y}`).join(' ');
                       const userPts = radarScores.map((s, i) => pt(i, s / 100));
                       const benchPts = radarBench.map((s, i) => pt(i, s / 100));
+                      const vertex = dark ? '#22d3ee' : '#6366f1';
                       return (
                         <>
+                          <defs>
+                            <linearGradient id="radarFill" x1="0" y1="0" x2="1" y2="1">
+                              <stop offset="0%" stopColor={dark ? '#22d3ee' : '#6366f1'} stopOpacity={dark ? 0.42 : 0.22} />
+                              <stop offset="100%" stopColor={dark ? '#a855f7' : '#8b5cf6'} stopOpacity={dark ? 0.42 : 0.22} />
+                            </linearGradient>
+                            <filter id="radarGlow" x="-20%" y="-20%" width="140%" height="140%">
+                              <feGaussianBlur stdDeviation="2.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+                            </filter>
+                          </defs>
                           {[0.25, 0.5, 0.75, 1].map(f => <polygon key={f} points={polygon(f)} fill="none" stroke={T.grid} strokeWidth=".8" strokeDasharray={f < 1 ? '2,2' : '0'} />)}
                           {Array.from({ length: n }, (_, i) => { const e = pt(i, 1); return <line key={i} x1={cx} y1={cy} x2={e.x} y2={e.y} stroke={T.grid} strokeWidth=".6" />; })}
-                          <polygon points={benchPts.map(p => `${p.x},${p.y}`).join(' ')} fill={dark ? 'rgba(34,211,238,.10)' : 'rgba(249,115,22,.08)'} stroke={benchColor} strokeWidth="1.5" strokeDasharray="4,3" strokeLinejoin="round" />
-                          <polygon points={userPts.map(p => `${p.x},${p.y}`).join(' ')} fill={dark ? 'rgba(129,140,248,.22)' : 'rgba(99,102,241,.12)'} stroke={userColor} strokeWidth="2" strokeLinejoin="round" />
-                          {userPts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="3" fill={userColor} stroke={T.cardBg} strokeWidth="1.5" />)}
+                          <polygon points={benchPts.map(p => `${p.x},${p.y}`).join(' ')} fill={dark ? 'rgba(34,211,238,.06)' : 'rgba(249,115,22,.06)'} stroke={benchColor} strokeWidth="1.5" strokeDasharray="4,3" strokeLinejoin="round" />
+                          <polygon points={userPts.map(p => `${p.x},${p.y}`).join(' ')} fill="url(#radarFill)" stroke={vertex} strokeWidth="2" strokeLinejoin="round" filter={dark ? 'url(#radarGlow)' : undefined} />
+                          {userPts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="2.6" fill={vertex} stroke={T.cardBg} strokeWidth="1.3" />)}
                           {radarLabels.map((l, i) => {
-                            const lp = pt(i, 1.24);
+                            const lp = pt(i, 1.2);
                             return (
-                              <text key={i} x={lp.x} y={lp.y} textAnchor="middle" dominantBaseline="middle" fontSize="7" fontWeight="600" fill={T.sub}>
-                                {l}
-                                <tspan x={lp.x} dy="8" fontSize="6.5" fontWeight="700" fill={T.text}>({Math.round(radarScores[i])}%)</tspan>
-                              </text>
+                              <text key={i} x={lp.x} y={lp.y} textAnchor="middle" dominantBaseline="middle" fontSize="7.5" fontWeight="600" fill={T.sub}>{l}</text>
                             );
                           })}
                         </>
@@ -2615,7 +2618,7 @@ function App() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexShrink: 0, paddingTop: 2 }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 8, color: T.sub, fontWeight: 600 }}>
-                    <span style={{ width: 10, height: 2, background: dark ? '#818cf8' : '#6366f1', borderRadius: 2, display: 'inline-block' }} />Your Score
+                    <span style={{ width: 10, height: 2, background: dark ? '#22d3ee' : '#6366f1', borderRadius: 2, display: 'inline-block' }} />Your Score
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 8, color: T.sub, fontWeight: 600 }}>
                     <span style={{ width: 10, height: 2, background: dark ? '#22d3ee' : '#f97316', borderRadius: 2, display: 'inline-block' }} />Benchmark
@@ -2633,34 +2636,44 @@ function App() {
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexShrink: 0, margin: '4px 0 2px' }}>
                   {trendSeries.map(s => (
                     <span key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 8, color: T.sub, fontWeight: 600 }}>
-                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: s.color, display: 'inline-block' }} />{s.name}
+                      <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        <span style={{ width: 8, height: 2, background: s.color, display: 'inline-block', borderRadius: 2 }} />
+                        <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.color, display: 'inline-block', margin: '0 -1px' }} />
+                        <span style={{ width: 8, height: 2, background: s.color, display: 'inline-block', borderRadius: 2 }} />
+                      </span>{s.name}
                     </span>
                   ))}
                 </div>
                 <div style={{ flex: 1, minHeight: 0 }}>
-                  <svg viewBox="0 0 280 180" preserveAspectRatio="none" style={{ width: '100%', height: '100%' }}>
+                  <svg viewBox="0 0 280 250" preserveAspectRatio="none" style={{ width: '100%', height: '100%' }}>
                     {(() => {
-                      const mL = 26, mR = 8, mT = 8, mB = 22;
-                      const pw = 280 - mL - mR, ph = 180 - mT - mB;
+                      const H = 250, mL = 26, mR = 10, mT = 10, mB = 24;
+                      const pw = 280 - mL - mR, ph = H - mT - mB;
                       const xAt = (m: number) => mL + (m / 5) * pw;
                       const yAt = (v: number) => mT + ph - (v / trendMax) * ph;
                       const yTicks = [0, Math.round(trendMax / 4), Math.round(trendMax / 2), Math.round(trendMax * 3 / 4), trendMax];
                       const linePath = (pts: number[]) => pts.map((v, m) => `${m === 0 ? 'M' : 'L'} ${xAt(m).toFixed(1)} ${yAt(v).toFixed(1)}`).join(' ');
                       return (
                         <>
+                          <defs>
+                            <filter id="trendGlow" x="-10%" y="-30%" width="120%" height="160%">
+                              <feGaussianBlur stdDeviation="2.4" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+                            </filter>
+                          </defs>
                           {yTicks.map((tk, i) => (
                             <g key={i}>
-                              <line x1={mL} y1={yAt(tk)} x2={280 - mR} y2={yAt(tk)} stroke={T.gridSoft} strokeWidth="0.8" />
-                              <text x={mL - 4} y={yAt(tk) + 2.5} textAnchor="end" fontSize="6.5" fill={T.muted}>{tk}</text>
+                              <line x1={mL} y1={yAt(tk)} x2={280 - mR} y2={yAt(tk)} stroke={T.gridSoft} strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
+                              <text x={mL - 4} y={yAt(tk) + 3} textAnchor="end" fontSize="8" fill={T.muted}>{tk}</text>
                             </g>
                           ))}
                           {Array.from({ length: 6 }, (_, m) => (
-                            <text key={m} x={xAt(m)} y={180 - 7} textAnchor="middle" fontSize="6.5" fill={T.muted}>M{m + 1}</text>
+                            <text key={m} x={xAt(m)} y={H - 8} textAnchor="middle" fontSize="8" fill={T.muted}>M{m + 1}</text>
                           ))}
                           {trendSeries.map((s, si) => (
                             <g key={si}>
-                              <path d={linePath(s.pts)} fill="none" stroke={s.color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                              {s.pts.map((v, m) => <circle key={m} cx={xAt(m)} cy={yAt(v)} r="2.4" fill={s.color} stroke={T.cardBg} strokeWidth="1" />)}
+                              <path d={linePath(s.pts)} fill="none" stroke={s.color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
+                                vectorEffect="non-scaling-stroke" filter={dark ? 'url(#trendGlow)' : undefined} />
+                              {s.pts.map((v, m) => <circle key={m} cx={xAt(m)} cy={yAt(v)} r="2" fill={s.color} stroke={T.cardBg} strokeWidth="1" vectorEffect="non-scaling-stroke" />)}
                             </g>
                           ))}
                         </>
@@ -2779,27 +2792,30 @@ function App() {
               </div>
 
             {/* ─── COLUMN 4, ROW 1: Risk Heat Map ─── */}
-            <div className="dcard fi g-heat" style={{ animationDelay: '.12s', minHeight: 0 }}>
+            <div className="dcard fi g-heat" style={{ animationDelay: '.12s', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <div style={{ fontSize: 12, fontWeight: 700, color: T.title }}>Risk Heat Map</div>
                 <div style={{ fontSize: 8, color: T.muted, marginBottom: 5 }}>Click any cell for full breakdown</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gridAutoRows: '1fr', gap: 4, flex: 1, minHeight: 0 }}>
                   {heatMapDomains.map(([id, d]) => {
                     const s = d.score;
-                    const bg = s >= 70 ? 'linear-gradient(135deg,#dc2626,#b91c1c)' :
-                      s >= 60 ? 'linear-gradient(135deg,#ef4444,#dc2626)' :
-                        s >= 50 ? 'linear-gradient(135deg,#f97316,#ea580c)' :
-                          s >= 40 ? 'linear-gradient(135deg,#f59e0b,#d97706)' :
-                            s >= 30 ? 'linear-gradient(135deg,#eab308,#ca8a04)' :
-                              s >= 20 ? 'linear-gradient(135deg,#84cc16,#65a30d)' :
-                                'linear-gradient(135deg,#22c55e,#16a34a)';
+                    /* soft pastel tint by risk band, matching the mockup */
+                    const band = s >= 70 ? ['#fee2e2', '#dc2626', '#fecaca'] :
+                      s >= 55 ? ['#ffedd5', '#ea580c', '#fed7aa'] :
+                        s >= 40 ? ['#fef9c3', '#ca8a04', '#fde68a'] :
+                          s >= 25 ? ['#ecfccb', '#65a30d', '#d9f99d'] :
+                            ['#dcfce7', '#16a34a', '#bbf7d0'];
+                    const [bgL, txt, brdL] = band;
+                    const bg = dark ? txt + '26' : bgL;         // 26 = ~15% alpha
+                    const brd = dark ? txt + '55' : brdL;
                     return (
                       <div key={id}
                         onClick={() => openModal(`Risk Heat Map – ${d.name}`, `Domain score: ${Math.round(d.score)}% · All 18 domains shown`)}
-                        style={{ background: bg, borderRadius: 8, padding: '7px 4px', textAlign: 'center', cursor: 'pointer', transition: 'transform .15s, box-shadow .15s', color: 'white' }}
-                        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.07)'; e.currentTarget.style.boxShadow = '0 4px 14px rgba(0,0,0,.3)'; }}
+                        title={d.name}
+                        style={{ background: bg, border: `1px solid ${brd}`, borderRadius: 6, padding: '5px 3px', textAlign: 'center', cursor: 'pointer', transition: 'transform .15s, box-shadow .15s' }}
+                        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.08)'; e.currentTarget.style.boxShadow = `0 3px 10px ${dark ? 'rgba(0,0,0,.4)' : 'rgba(0,0,0,.12)'}`; }}
                         onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = 'none'; }}>
-                        <div style={{ fontSize: 7, fontWeight: 600, opacity: .9, marginBottom: 1, lineHeight: 1.1 }}>{d.name.replace(' Risk', '').substring(0, 9)}</div>
-                        <div style={{ fontSize: 11, fontWeight: 800 }}>{Math.round(d.score)}%</div>
+                        <div style={{ fontSize: 5.5, fontWeight: 600, color: T.muted, lineHeight: 1, marginBottom: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name.replace(' Risk', '').substring(0, 7)}</div>
+                        <div style={{ fontSize: 11, fontWeight: 800, color: txt }}>{Math.round(d.score)}%</div>
                       </div>
                     );
                   })}
@@ -2829,7 +2845,9 @@ function App() {
                       baseline: margin.top + (i + 0.5) * (plotH / priorityRisks.length)
                     }));
                     const xScale = (x: number) => margin.left + (x / 100) * plotW;
-                    const color = (type: string) => type === 'CRITICAL' ? (dark ? '#f87171' : '#dc2626') : (dark ? '#fb923c' : '#ea580c');
+                    /* mockup palette – blue / green / purple per wave row */
+                    const waveColors = dark ? ['#60a5fa', '#34d399', '#c084fc'] : ['#3b82f6', '#10b981', '#a855f7'];
+                    const color = (_type: string, i: number) => waveColors[i % waveColors.length];
                     const generateWave = (amplitude: number, frequency: number, phase: number, baseline: number) => {
                       let path = `M ${margin.left} ${baseline}`;
                       for (let x = 0; x <= 100; x += 2) {
@@ -2853,12 +2871,12 @@ function App() {
                       <svg width={w} height={h} style={{ maxWidth: '100%', height: 'auto' }} viewBox={`0 0 ${w} ${h}`}>
                         {data.map((d, i) => (
                           <g key={`area-${i}`}>
-                            <path d={generateWaveArea(d.amplitude, d.frequency, d.phase, d.baseline)} fill={color(d.type)} fillOpacity={0.15} stroke="none" />
+                            <path d={generateWaveArea(d.amplitude, d.frequency, d.phase, d.baseline)} fill={color(d.type, i)} fillOpacity={0.15} stroke="none" />
                           </g>
                         ))}
                         {data.map((d, i) => (
                           <g key={`wave-${i}`}>
-                            <path d={generateWave(d.amplitude, d.frequency, d.phase, d.baseline)} fill="none" stroke={color(d.type)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                            <path d={generateWave(d.amplitude, d.frequency, d.phase, d.baseline)} fill="none" stroke={color(d.type, i)} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
                           </g>
                         ))}
                         {data.map((d, i) => (
