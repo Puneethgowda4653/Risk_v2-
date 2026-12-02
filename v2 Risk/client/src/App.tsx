@@ -51,13 +51,14 @@ const _flagBg = (t: string) => t === 'CRITICAL' ? '#fef2f2' : t === 'ORANGE' ? '
 /* ─── rebuild a client-shaped result from a stored assessment row ─────────── */
 function reconstructResultFromRow(row: any) {
   const domainScores: Record<string, { score: number; name: string; weight: number; tier: number }> = {};
-  Object.entries(row.domain_scores || {}).forEach(([id, score]) => {
+  Object.entries(row.domain_scores || {}).forEach(([id, raw]) => {
     const d = DOMAINS.find((dm: any) => dm.id === id);
-    domainScores[id] = { score: score as number, name: d?.name || id, weight: d?.weight || 0, tier: d?.tier || 1 };
+    const score = typeof raw === 'number' ? raw : Number((raw as any)?.score) || 0;
+    domainScores[id] = { score, name: d?.name || id, weight: d?.weight || 0, tier: d?.tier || 1 };
   });
   const flags = (row.flags || []).map((f: any) => ({
     ...f,
-    domain: DOMAINS.find((dm: any) => dm.id === f.domain)?.name || f.domain,
+    domain: DOMAINS.find((dm: any) => dm.id === f.domain)?.name || f.domain || 'Unknown',
   }));
   return {
     score: row.score,
@@ -67,6 +68,20 @@ function reconstructResultFromRow(row: any) {
     polycrisisTriggered: row.polycrisis_triggered,
     highRiskCount: row.high_risk_count,
   };
+}
+
+/* A stored result_json is only usable if it has the dashboard shape
+   (domainScores[id] = { score, name, ... }). Rows saved from the server-side
+   fallback hold plain numbers, which crashed the dashboard on restore. */
+function isDashboardResult(r: any): boolean {
+  if (!r || typeof r !== 'object' || !r.domainScores || typeof r.domainScores !== 'object') return false;
+  if (!Array.isArray(r.flags)) return false;
+  const entries = Object.values(r.domainScores) as any[];
+  if (entries.length === 0) return false;
+  return entries.every(d => d && typeof d === 'object' && typeof d.name === 'string' && typeof d.score === 'number');
+}
+function resultFromRow(row: any) {
+  return isDashboardResult(row?.result_json) ? row.result_json : reconstructResultFromRow(row);
 }
 
 /* ─── smooth SVG curve ─────────────────────────────────────────────────────── */
@@ -574,7 +589,8 @@ function App() {
         const snap = localStorage.getItem('risk_result_snapshot');
         if (snap) {
           const { metadata: m, result: r } = JSON.parse(snap);
-          if (r) { setMetadata(m); setResult(r); setStep('results'); return true; }
+          if (isDashboardResult(r)) { setMetadata(m); setResult(r); setStep('results'); return true; }
+          localStorage.removeItem('risk_result_snapshot'); // stale/old shape — drop it
         }
       } catch { /* ignore malformed snapshot */ }
       return false;
@@ -668,7 +684,7 @@ function App() {
       stage: m.stage || u.stage || 'seed', vertical: m.vertical || u.vertical || 'saas-b2b',
       usesAi: m.usesAi ?? false, physicalProduct: m.physicalProduct ?? false,
     });
-    setResult(row.result_json || reconstructResultFromRow(row));
+    setResult(resultFromRow(row));
     setStep('results');
     window.scrollTo(0, 0);
   };
@@ -737,7 +753,7 @@ function App() {
       const latest = historyData.assessments?.[0];
 
       if (latest) {
-        setResult(latest.result_json || reconstructResultFromRow(latest));
+        setResult(resultFromRow(latest));
         setStep('results');
       } else {
         // No past assessment yet — go straight into a new one with their known profile
@@ -833,8 +849,10 @@ function App() {
   };
 
   /* ── Save completed assessment to Supabase via backend ── */
-  const saveToSupabase = async () => {
+  const saveToSupabase = async (freshResult?: any, freshResponses?: Response[]) => {
     if (!metadata) return;
+    const saveResult = freshResult ?? result;
+    const saveResponses = freshResponses ?? responses;
     setSupabaseSaveStatus('saving');
     try {
       const res = await fetch(`${API_URL}/api/complete`, {
@@ -843,8 +861,8 @@ function App() {
         body: JSON.stringify({
           sessionId: serverSessionId,
           metadata,
-          responses: responses.map(r => ({ domain: r.domainId, value: r.value })),
-          result, // full dashboard object so it is stored verbatim in Supabase
+          responses: saveResponses.map(r => ({ domain: r.domainId, value: r.value })),
+          result: saveResult, // full dashboard object so it is stored verbatim in Supabase
         }),
       });
       const data = await res.json();
@@ -1038,7 +1056,7 @@ function App() {
     sendResponseToServer(cq.domainId, currentQIndex, sliderValue);
     if (currentQIndex < sessionQuestions.length - 1) { setCurrentQIndex(p => p + 1); setSliderValue(3); setCurrentAnswered(false); }
     else if (detectStraightLining(updated)) { setStep('retest'); }
-    else { const r = calculateRiskScore(updated, metadata); setResult(r); setStep('results'); setTimeout(() => saveToSupabase(), 500); }
+    else { const r = calculateRiskScore(updated, metadata); setResult(r); setStep('results'); setTimeout(() => saveToSupabase(r, updated), 500); }
   };
 
   const handleSelectOption = (value: number) => {
@@ -1057,7 +1075,7 @@ function App() {
       const r = calculateRiskScore(updated, metadata);
       setResult(r);
       setStep('results');
-      setTimeout(() => saveToSupabase(), 500);
+      setTimeout(() => saveToSupabase(r, updated), 500);
     }
   };
 
