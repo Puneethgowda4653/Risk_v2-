@@ -1,0 +1,10 @@
+{
+  "name": "risk-assessment-tests",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Automated test suite for the Risk Assessment tool (scoring engine, question bank, API). Requires: cd server && npm ci",
+  "scripts": {
+    "test": "node --import ./tests/helpers/resolve-loader.mjs --test tests/*.test.mjs",
+    "test:report": "node --import ./tests/helpers/resolve-loader.mjs --test --test-reporter=spec tests/*.test.mjs"
+  }
+}
